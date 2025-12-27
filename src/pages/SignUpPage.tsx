@@ -10,17 +10,18 @@ import { Shield, AlertCircle, Github, CheckCircle2 } from 'lucide-react';
 import { FcGoogle } from 'react-icons/fc';
 
 export default function SignUpPage() {
-  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { signUp } = useAuth();
+  const [success, setSuccess] = useState(false);
+  const { signUp, signInWithGoogle } = useAuth();
   const navigate = useNavigate();
 
-  const validateUsername = (username: string) => {
-    const regex = /^[a-zA-Z0-9_]+$/;
-    return regex.test(username);
+  const validateEmail = (email: string) => {
+    const regex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    return regex.test(email);
   };
 
   const getPasswordStrength = (password: string) => {
@@ -33,15 +34,16 @@ export default function SignUpPage() {
     e.preventDefault();
     setError('');
     setLoading(true);
+    setSuccess(false);
 
-    if (!username || !password || !confirmPassword) {
+    if (!email || !password || !confirmPassword) {
       setError('Please fill in all fields');
       setLoading(false);
       return;
     }
 
-    if (!validateUsername(username)) {
-      setError('Username can only contain letters, numbers, and underscores');
+    if (!validateEmail(email)) {
+      setError('Please enter a valid email address');
       setLoading(false);
       return;
     }
@@ -58,14 +60,28 @@ export default function SignUpPage() {
       return;
     }
 
-    const { error: signUpError } = await signUp(username, password);
+    const { error: signUpError } = await signUp(email, password);
 
     if (signUpError) {
       setError(signUpError.message || 'Failed to create account');
       setLoading(false);
     } else {
-      navigate('/home', { replace: true });
+      setSuccess(true);
+      setLoading(false);
+      // Don't auto-navigate, show success message about email verification
     }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setError('');
+    setLoading(true);
+    const { error: googleError } = await signInWithGoogle();
+    
+    if (googleError) {
+      setError(googleError.message || 'Failed to sign in with Google');
+      setLoading(false);
+    }
+    // Google OAuth will redirect automatically
   };
 
   const passwordStrength = password ? getPasswordStrength(password) : null;
@@ -82,6 +98,14 @@ export default function SignUpPage() {
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
+            {success && (
+              <Alert className="bg-success/10 border-success/20">
+                <CheckCircle2 className="h-4 w-4 text-success" />
+                <AlertDescription className="text-success">
+                  Account created! Please check your email to verify your account before signing in.
+                </AlertDescription>
+              </Alert>
+            )}
             {error && (
               <Alert variant="destructive">
                 <AlertCircle className="h-4 w-4" />
@@ -89,19 +113,16 @@ export default function SignUpPage() {
               </Alert>
             )}
             <div className="space-y-2">
-              <Label htmlFor="username">Username</Label>
+              <Label htmlFor="email">Email</Label>
               <Input
-                id="username"
-                type="text"
-                placeholder="Choose a username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
+                id="email"
+                type="email"
+                placeholder="Enter your email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 disabled={loading}
                 className="border-primary/30 focus:border-primary"
               />
-              <p className="text-xs text-muted-foreground">
-                Only letters, numbers, and underscores allowed
-              </p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">Password</Label>
@@ -165,7 +186,7 @@ export default function SignUpPage() {
               </div>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-3">
-              <Button variant="outline" disabled className="border-primary/30">
+              <Button variant="outline" onClick={handleGoogleSignIn} disabled={loading} className="border-primary/30">
                 <FcGoogle className="mr-2 h-4 w-4" />
                 Google
               </Button>

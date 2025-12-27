@@ -8,8 +8,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { Search, Mail, AlertTriangle, CheckCircle2, XCircle, Info } from 'lucide-react';
-import { createPhishingScan } from '@/db/api';
 import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/db/supabase';
 import type { PhishingScan } from '@/types/types';
 
 export default function PhishingDetectionPage() {
@@ -19,60 +19,6 @@ export default function PhishingDetectionPage() {
   const [scanning, setScanning] = useState(false);
   const [result, setResult] = useState<PhishingScan | null>(null);
   const [error, setError] = useState('');
-
-  const analyzeThreat = (target: string, type: 'url' | 'email'): { score: number; isPhishing: boolean; details: Record<string, unknown> } => {
-    // Mock analysis logic
-    const suspiciousKeywords = ['verify', 'urgent', 'suspended', 'click here', 'confirm', 'password'];
-    const targetLower = target.toLowerCase();
-    
-    let score = 0;
-    const findings: string[] = [];
-
-    // Check for suspicious keywords
-    suspiciousKeywords.forEach(keyword => {
-      if (targetLower.includes(keyword)) {
-        score += 15;
-        findings.push(`Contains suspicious keyword: "${keyword}"`);
-      }
-    });
-
-    // Check for URL patterns (if URL)
-    if (type === 'url') {
-      if (targetLower.includes('http://')) {
-        score += 20;
-        findings.push('Uses insecure HTTP protocol');
-      }
-      if (/\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}/.test(target)) {
-        score += 25;
-        findings.push('Uses IP address instead of domain name');
-      }
-      if ((target.match(/-/g) || []).length > 3) {
-        score += 15;
-        findings.push('Excessive hyphens in domain');
-      }
-    }
-
-    // Check for email patterns (if email)
-    if (type === 'email') {
-      if (targetLower.includes('re:') || targetLower.includes('fwd:')) {
-        score += 10;
-        findings.push('Suspicious email subject pattern');
-      }
-    }
-
-    // Random factor for demo
-    score += Math.floor(Math.random() * 20);
-
-    return {
-      score: Math.min(score, 100),
-      isPhishing: score > 60,
-      details: {
-        findings,
-        analysis: score > 60 ? 'High risk of phishing' : score > 30 ? 'Moderate risk' : 'Low risk',
-        recommendation: score > 60 ? 'Do not interact with this content' : 'Exercise caution',
-      },
-    };
-  };
 
   const handleScan = async () => {
     if (!target.trim()) {
@@ -84,26 +30,27 @@ export default function PhishingDetectionPage() {
     setScanning(true);
     setResult(null);
 
-    // Simulate scanning delay
-    await new Promise(resolve => setTimeout(resolve, 2000));
+    try {
+      const { data, error: fnError } = await supabase.functions.invoke('phishing-detection', {
+        body: {
+          target: target.trim(),
+          scan_type: scanType,
+          user_id: user?.id,
+        },
+      });
 
-    const analysis = analyzeThreat(target, scanType);
-
-    const scanData = {
-      user_id: user?.id || null,
-      scan_type: scanType,
-      target: target.trim(),
-      risk_score: analysis.score,
-      is_phishing: analysis.isPhishing,
-      details: analysis.details,
-    };
-
-    const newScan = await createPhishingScan(scanData);
-    
-    if (newScan) {
-      setResult(newScan);
-    } else {
-      setError('Failed to save scan results');
+      if (fnError) {
+        const errorMsg = await fnError?.context?.text();
+        console.error('Edge function error:', errorMsg || fnError?.message);
+        setError('Failed to complete scan. Please try again.');
+      } else if (data?.scan) {
+        setResult(data.scan);
+      } else {
+        setError('Scan completed but no results returned');
+      }
+    } catch (err) {
+      console.error('Scan error:', err);
+      setError('An error occurred during scanning');
     }
 
     setScanning(false);

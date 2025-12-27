@@ -10,11 +10,11 @@ import { Shield, AlertCircle, Github } from 'lucide-react';
 import { FcGoogle } from 'react-icons/fc';
 
 export default function LoginPage() {
-  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { signIn } = useAuth();
+  const { signIn, signInWithGoogle } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -25,13 +25,13 @@ export default function LoginPage() {
     setError('');
     setLoading(true);
 
-    if (!username || !password) {
-      setError('Please enter both username and password');
+    if (!email || !password) {
+      setError('Please enter both email and password');
       setLoading(false);
       return;
     }
 
-    const { error: signInError } = await signIn(username, password);
+    const { error: signInError } = await signIn(email, password);
 
     if (signInError) {
       setError(signInError.message || 'Failed to sign in');
@@ -39,6 +39,18 @@ export default function LoginPage() {
     } else {
       navigate(from, { replace: true });
     }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setError('');
+    setLoading(true);
+    const { error: googleError } = await signInWithGoogle();
+    
+    if (googleError) {
+      setError(googleError.message || 'Failed to sign in with Google');
+      setLoading(false);
+    }
+    // Google OAuth will redirect automatically
   };
 
   return (
@@ -60,13 +72,13 @@ export default function LoginPage() {
               </Alert>
             )}
             <div className="space-y-2">
-              <Label htmlFor="username">Username</Label>
+              <Label htmlFor="email">Email</Label>
               <Input
-                id="username"
-                type="text"
-                placeholder="Enter your username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
+                id="email"
+                type="email"
+                placeholder="Enter your email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 disabled={loading}
                 className="border-primary/30 focus:border-primary"
               />
@@ -97,7 +109,7 @@ export default function LoginPage() {
               </div>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-3">
-              <Button variant="outline" disabled className="border-primary/30">
+              <Button variant="outline" onClick={handleGoogleSignIn} disabled={loading} className="border-primary/30">
                 <FcGoogle className="mr-2 h-4 w-4" />
                 Google
               </Button>
